@@ -1,0 +1,17 @@
+{
+  "name": "paseo-todo-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Vanilla HTML/CSS/JS Todo web app with Node unit tests and Playwright E2E tests",
+  "scripts": {
+    "serve": "node e2e/static-server.mjs",
+    "test:unit": "node --test tests/store.test.mjs",
+    "test:e2e": "playwright test",
+    "test": "npm run test:unit && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.2",
+    "@playwright/test": "1.66.1"
+  }
+}
