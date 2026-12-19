@@ -90,8 +90,30 @@ describe('Schema & Input Validation', () => {
     assert.equal(isValidTodoItem({ ...valid, done: 'false' }), false);
     assert.equal(isValidTodoItem({ ...valid, done: 0 }), false);
     assert.equal(isValidTodoItem({ ...valid, createdAt: 'not-a-date' }), false);
-    assert.equal(isValidIsoTimestamp('2026-12-19T10:00:00.000Z'), true);
-    assert.equal(isValidIsoTimestamp(''), false);
+    assert.equal(isValidTodoItem({ ...valid, createdAt: '2026' }), false);
+    assert.equal(isValidTodoItem({ ...valid, createdAt: 'May 1 2026' }), false);
+
+    // ISO-8601 정규식 + Date.parse 병행 검증 (DEF-003)
+    for (const validIso of [
+      '2026-12-19T10:00:00.000Z',
+      '2026-12-19T10:00:00Z',
+      '2026-12-19T19:00:00+09:00',
+      '2026-12-19T10:00:00.5-05:00',
+    ]) {
+      assert.equal(isValidIsoTimestamp(validIso), true, `expected valid ISO: ${validIso}`);
+    }
+    for (const invalidIso of [
+      '',
+      '1',
+      '2026',
+      'May 1 2026',
+      '2026-12-19',
+      '2026-12-19 10:00:00',
+      '2026-99-99T00:00:00Z',
+      'not-a-date',
+    ]) {
+      assert.equal(isValidIsoTimestamp(invalidIso), false, `expected invalid ISO: ${invalidIso}`);
+    }
   });
 
   it('filterValidItems removes corrupted entries and duplicate ids', () => {
@@ -271,6 +293,7 @@ describe('Corrupted Data & Storage Failure Resilience', () => {
     assert.equal(loadRes.droppedCount, 1);
     assert.equal(loadRes.items.length, 1);
     assert.equal(loadRes.items[0].text, '정상 항목');
+    assert.equal(mockStorage.getItem(BACKUP_KEY), partial);
     assert.ok(warnings.length > 0);
   });
 
@@ -327,6 +350,68 @@ describe('Corrupted Data & Storage Failure Resilience', () => {
     // 직전 상태로 롤백되어 UI-저장소 불일치 없음
     assert.equal(store.getItems().length, 1);
     assert.equal(store.getItems()[0].text, '기존 일');
+  });
+
+  it('rolls back toggle, delete, and importJson on QuotaExceededError (BLK-105)', () => {
+    const backing = createMockStorage();
+    let failWrites = false;
+    const quotaStorage = {
+      getItem: (k) => backing.getItem(k),
+      removeItem: (k) => backing.removeItem(k),
+      setItem: (k, v) => {
+        if (failWrites && k === STORAGE_KEY) {
+          const err = new Error('Quota exceeded');
+          err.name = 'QuotaExceededError';
+          throw err;
+        }
+        backing.setItem(k, v);
+      },
+    };
+
+    const store = createTodoStore({
+      storageProvider: () => quotaStorage,
+      logger: silentLogger,
+    });
+
+    store.load();
+    const added = store.addItem('원본 항목');
+    assert.equal(added.ok, true);
+    const snapshotBefore = store.getItems();
+    const rawBefore = backing.getItem(STORAGE_KEY);
+
+    failWrites = true;
+
+    // 1. 토글 실패 시 롤백
+    const toggleRes = store.toggleItem(added.item.id);
+    assert.equal(toggleRes.ok, false);
+    assert.equal(toggleRes.errorCode, 'QUOTA_EXCEEDED');
+    assert.equal(toggleRes.message, MESSAGES.QUOTA_EXCEEDED);
+    assert.deepEqual(store.getItems(), snapshotBefore);
+    assert.equal(backing.getItem(STORAGE_KEY), rawBefore);
+
+    // 2. 삭제 실패 시 롤백
+    const deleteRes = store.deleteItem(added.item.id);
+    assert.equal(deleteRes.ok, false);
+    assert.equal(deleteRes.errorCode, 'QUOTA_EXCEEDED');
+    assert.equal(deleteRes.message, MESSAGES.QUOTA_EXCEEDED);
+    assert.deepEqual(store.getItems(), snapshotBefore);
+    assert.equal(backing.getItem(STORAGE_KEY), rawBefore);
+
+    // 3. JSON 불러오기 실패 시 롤백
+    const importPayload = JSON.stringify([
+      {
+        id: '00000000-0000-4000-8000-000000000999',
+        text: '가져올 항목',
+        done: true,
+        createdAt: '2026-12-19T12:00:00.000Z',
+      },
+    ]);
+    const importRes = store.importJson(importPayload);
+    assert.equal(importRes.ok, false);
+    assert.equal(importRes.errorCode, 'QUOTA_EXCEEDED');
+    assert.equal(importRes.message, MESSAGES.QUOTA_EXCEEDED);
+    assert.deepEqual(store.getItems(), snapshotBefore);
+    assert.equal(backing.getItem(STORAGE_KEY), rawBefore);
   });
 
   it('syncs external tab writes before local write to prevent stale overwrites (ALW-103)', () => {

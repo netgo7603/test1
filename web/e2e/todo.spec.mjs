@@ -377,6 +377,8 @@ test.describe('Browser Todo Web App — E2E-001 ~ E2E-018', () => {
     await expect(page.locator('#todo-list .todo-item')).toHaveCount(1);
     await expect(page.locator('.todo-text').first()).toHaveText('정상 항목');
     await expect(page.locator('#notice-banner')).toBeVisible();
+    const backupC = await page.evaluate((key) => localStorage.getItem(key), BACKUP_KEY);
+    expect(backupC).toBe(partialPayload);
 
     // 복구 이후 CRUD 정상 동작 확인
     await page.locator('#todo-input').fill('복구 후 추가');
@@ -417,29 +419,101 @@ test.describe('Browser Todo Web App — E2E-001 ~ E2E-018', () => {
     await context.close();
   });
 
-  test('E2E-012: localStorage 용량 초과(QuotaExceededError) 예외 처리 [AC-019, BLK-105]', async ({ page }) => {
-    const errors = attachErrorCollector(page);
-    await page.goto('/');
+  test('E2E-011b: window.localStorage getter SecurityError(쿠키 차단 재현) 인메모리 폴백 [AC-018, BLK-104]', async ({ browser, baseURL }) => {
+    const context = await browser.newContext();
+    await context.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', {
+        configurable: true,
+        get() {
+          throw new DOMException('The operation is insecure.', 'SecurityError');
+        },
+      });
+    });
 
-    await page.locator('#todo-input').fill('기존 일');
+    const page = await context.newPage();
+    const errors = attachErrorCollector(page);
+    await page.goto(baseURL);
+
+    await expect(page.locator('#notice-banner')).toBeVisible();
+    await expect(page.locator('#notice-banner')).toContainText('새로고침 시 데이터가 유지되지 않습니다');
+
+    await page.locator('#todo-input').fill('쿠키 차단 폴백 항목');
     await page.locator('#todo-input').press('Enter');
     await expect(page.locator('#todo-list .todo-item')).toHaveCount(1);
 
-    await page.evaluate(() => {
-      Storage.prototype.setItem = function () {
-        throw new DOMException('Quota exceeded', 'QuotaExceededError');
-      };
-    });
+    await page.locator('.todo-checkbox').first().click();
+    await expect(page.locator('.todo-checkbox').first()).toBeChecked();
 
-    await page.locator('#todo-input').fill('용량 초과 테스트');
-    await page.locator('#todo-add-btn').click();
-
-    await expect(page.locator('#error-banner')).toBeVisible();
-    await expect(page.locator('#error-banner')).toContainText('저장 공간이 부족');
-    // 조용한 유실 방지: 실패한 항목은 목록에 남지 않고 직전 저장 상태 유지
-    await expect(page.locator('#todo-list .todo-item')).toHaveCount(1);
-    await expect(page.locator('.todo-text').first()).toHaveText('기존 일');
+    await page.getByRole('button', { name: '쿠키 차단 폴백 항목 삭제' }).click();
+    await expect(page.locator('#todo-list .todo-item')).toHaveCount(0);
     expect(errors).toEqual([]);
+
+    await context.close();
+  });
+
+  test('E2E-012: localStorage 용량 초과(QuotaExceededError) 추가·토글·삭제·불러오기 롤백 [AC-019, BLK-105]', async ({ page }) => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'todo-e2e-012-'));
+    try {
+      const errors = attachErrorCollector(page);
+      await page.goto('/');
+
+      await page.locator('#todo-input').fill('기존 일');
+      await page.locator('#todo-input').press('Enter');
+      await expect(page.locator('#todo-list .todo-item')).toHaveCount(1);
+
+      await page.evaluate(() => {
+        Storage.prototype.setItem = function () {
+          throw new DOMException('Quota exceeded', 'QuotaExceededError');
+        };
+      });
+
+      // 1. 추가 실패 롤백
+      await page.locator('#todo-input').fill('용량 초과 테스트');
+      await page.locator('#todo-add-btn').click();
+      await expect(page.locator('#error-banner')).toBeVisible();
+      await expect(page.locator('#error-banner')).toContainText('저장 공간이 부족');
+      await expect(page.locator('#todo-list .todo-item')).toHaveCount(1);
+      await expect(page.locator('.todo-text').first()).toHaveText('기존 일');
+
+      // 2. 완료 토글 실패 시 체크박스 UI 원복
+      const checkbox = page.locator('.todo-checkbox').first();
+      await checkbox.click();
+      await expect(page.locator('#error-banner')).toBeVisible();
+      await expect(page.locator('#error-banner')).toContainText('저장 공간이 부족');
+      await expect(checkbox).not.toBeChecked();
+      await expect(page.locator('#todo-list .todo-item').first()).not.toHaveClass(/is-done/);
+
+      // 3. 삭제 실패 시 항목 롤백 유지
+      await page.getByRole('button', { name: '기존 일 삭제' }).click();
+      await expect(page.locator('#error-banner')).toBeVisible();
+      await expect(page.locator('#error-banner')).toContainText('저장 공간이 부족');
+      await expect(page.locator('#todo-list .todo-item')).toHaveCount(1);
+      await expect(page.locator('.todo-text').first()).toHaveText('기존 일');
+
+      // 4. JSON 불러오기 실패 시 기존 목록 롤백 유지
+      const importPath = path.join(tmpDir, 'quota-import.json');
+      await fs.writeFile(
+        importPath,
+        JSON.stringify([
+          {
+            id: '00000000-0000-4000-8000-000000000777',
+            text: '가져오기 실패 항목',
+            done: true,
+            createdAt: '2026-12-19T12:00:00.000Z',
+          },
+        ]),
+        'utf-8'
+      );
+      await page.locator('#import-file-input').setInputFiles(importPath);
+      await expect(page.locator('#error-banner')).toBeVisible();
+      await expect(page.locator('#error-banner')).toContainText('저장 공간이 부족');
+      await expect(page.locator('#todo-list .todo-item')).toHaveCount(1);
+      await expect(page.locator('.todo-text').first()).toHaveText('기존 일');
+
+      expect(errors).toEqual([]);
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
   });
 
   test('E2E-013: 다중 탭 동시 수정 시 상태 동기화 및 무결성 유지 [AC-020, ALW-103]', async ({ browser, baseURL }) => {
@@ -474,6 +548,41 @@ test.describe('Browser Todo Web App — E2E-001 ~ E2E-018', () => {
     const textsB = await tabB.locator('.todo-text').allTextContents();
     expect(textsA).toEqual(['공통 항목', '탭A 작업', '탭B 작업']);
     expect(textsB).toEqual(['공통 항목', '탭A 작업', '탭B 작업']);
+
+    // storage 이벤트 없이 저장소가 외부 변경된 레이스 상황에서 토글/삭제 시 DOM 재동기화 (DEF-002)
+    await tabA.evaluate((key) => {
+      const current = JSON.parse(localStorage.getItem(key) || '[]');
+      // 첫 번째 항목(공통 항목) 외부 삭제 + 새 항목 외부 추가
+      const next = [
+        ...current.slice(1),
+        {
+          id: '00000000-0000-4000-8000-000000000888',
+          text: '외부 추가 항목',
+          done: false,
+          createdAt: '2026-12-19T12:30:00.000Z',
+        },
+      ];
+      localStorage.setItem(key, JSON.stringify(next));
+    }, STORAGE_KEY);
+
+    // 이미 삭제된 '공통 항목'을 tabA에서 토글 시도 -> NOT_FOUND 감지 후 renderAll()로 DOM 재동기화
+    await tabA.locator('#todo-list .todo-item').nth(0).locator('.todo-checkbox').click();
+    await expect(tabA.locator('.todo-text')).toHaveText(['탭A 작업', '탭B 작업', '외부 추가 항목']);
+
+    // 외부에서 새 항목이 추가된 상태에서 삭제 시도 -> total 불일치 감지 후 renderAll()로 DOM 재동기화
+    await tabA.evaluate((key) => {
+      const current = JSON.parse(localStorage.getItem(key) || '[]');
+      current.push({
+        id: '00000000-0000-4000-8000-000000000889',
+        text: '외부 추가 항목 2',
+        done: false,
+        createdAt: '2026-12-19T12:31:00.000Z',
+      });
+      localStorage.setItem(key, JSON.stringify(current));
+    }, STORAGE_KEY);
+
+    await tabA.getByRole('button', { name: '탭A 작업 삭제' }).click();
+    await expect(tabA.locator('.todo-text')).toHaveText(['탭B 작업', '외부 추가 항목', '외부 추가 항목 2']);
 
     await context.close();
   });
@@ -534,34 +643,78 @@ test.describe('Browser Todo Web App — E2E-001 ~ E2E-018', () => {
   });
 
   test('E2E-015: 키보드 전용 전체 사용자 여정 및 포커스 복귀 [AC-026, AC-029, ALW-302, BLK-204]', async ({ page }) => {
+    const errors = attachErrorCollector(page);
     await page.goto('/');
 
-    // Tab으로 입력 필드에 도달할 때까지 이동
+    const beforeFocusShot = await page.screenshot();
+
+    async function assertActiveElementVisiblyFocused(expectedLabel) {
+      const info = await page.evaluate(() => {
+        const el = document.activeElement;
+        if (!el || el === document.body || el === document.documentElement) {
+          return { valid: false, reason: 'focus-on-body-or-null' };
+        }
+        const rect = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        return {
+          valid: true,
+          tag: el.tagName,
+          id: el.id,
+          className: typeof el.className === 'string' ? el.className : '',
+          width: rect.width,
+          height: rect.height,
+          clip: style.clip,
+          outlineWidth: parseFloat(style.outlineWidth),
+          outlineStyle: style.outlineStyle,
+          focusVisible: el.matches(':focus-visible'),
+        };
+      });
+
+      expect(info.valid, `${expectedLabel}: activeElement가 body/null이 아니어야 함`).toBe(true);
+      expect(info.width, `${expectedLabel}: 포커스 요소 width > 1`).toBeGreaterThan(1);
+      expect(info.height, `${expectedLabel}: 포커스 요소 height > 1`).toBeGreaterThan(1);
+      expect(info.clip, `${expectedLabel}: sr-only clip 적용 금지`).not.toBe('rect(0px, 0px, 0px, 0px)');
+      expect(info.focusVisible, `${expectedLabel}: :focus-visible 매칭`).toBe(true);
+      expect(info.outlineStyle, `${expectedLabel}: outline-style !== none`).not.toBe('none');
+      expect(info.outlineWidth, `${expectedLabel}: outline-width >= 2px`).toBeGreaterThanOrEqual(2);
+
+      const focusedShot = await page.screenshot();
+      expect(
+        Buffer.compare(beforeFocusShot, focusedShot),
+        `${expectedLabel}: 포커스 전후 시각 변화(포커스 링 가시성) 확인`
+      ).not.toBe(0);
+      expect(info.id, `${expectedLabel}: 숨김 파일 입력에 포커스되면 안 됨`).not.toBe('import-file-input');
+
+      return info;
+    }
+
+    // 첫 Tab부터 #todo-input 도달까지 모든 정지점의 가시성·포커스 링 검증 (DEF-001 회귀 방지)
+    const visitedIds = [];
     for (let i = 0; i < 6; i += 1) {
       await page.keyboard.press('Tab');
-      const activeId = await page.evaluate(() => document.activeElement?.id);
-      if (activeId === 'todo-input') {
+      const info = await assertActiveElementVisiblyFocused(`초기 Tab #${i + 1}`);
+      visitedIds.push(info.id);
+      if (info.id === 'todo-input') {
         break;
       }
     }
+    expect(visitedIds).toEqual(['export-btn', 'import-btn', 'todo-input']);
     await expect(page.locator('#todo-input')).toBeFocused();
-
-    // :focus-visible 외곽선 두께 >= 2px 확인
-    const inputOutline = await page.locator('#todo-input').evaluate((el) => {
-      const style = getComputedStyle(el);
-      return { width: parseFloat(style.outlineWidth), style: style.outlineStyle };
-    });
-    expect(inputOutline.style).not.toBe('none');
-    expect(inputOutline.width).toBeGreaterThanOrEqual(2);
 
     await page.keyboard.type('키보드 일 1');
     await page.keyboard.press('Enter');
     await page.keyboard.type('키보드 일 2');
     await page.keyboard.press('Enter');
+    await page.keyboard.type('키보드 일 3');
+    await page.keyboard.press('Enter');
 
-    // 추가 버튼 지나 첫 번째 체크박스로 Tab 이동
+    // 추가 버튼 지나 첫 번째 체크박스로 Tab 이동 (모든 정지점 가시성 검증)
     await page.keyboard.press('Tab'); // #todo-add-btn
+    const addBtnInfo = await assertActiveElementVisiblyFocused('추가 버튼 Tab');
+    expect(addBtnInfo.id).toBe('todo-add-btn');
+
     await page.keyboard.press('Tab'); // item 1 checkbox
+    await assertActiveElementVisiblyFocused('첫 번째 체크박스 Tab');
     const firstCheckbox = page.locator('#todo-list .todo-item').nth(0).locator('.todo-checkbox');
     await expect(firstCheckbox).toBeFocused();
 
@@ -570,29 +723,32 @@ test.describe('Browser Todo Web App — E2E-001 ~ E2E-018', () => {
 
     // 첫 번째 삭제 버튼으로 Tab 이동
     await page.keyboard.press('Tab');
+    await assertActiveElementVisiblyFocused('첫 번째 삭제 버튼 Tab');
     const firstDeleteBtn = page.getByRole('button', { name: '키보드 일 1 삭제' });
     await expect(firstDeleteBtn).toBeFocused();
 
-    const deleteOutline = await firstDeleteBtn.evaluate((el) => {
-      const style = getComputedStyle(el);
-      return { width: parseFloat(style.outlineWidth), style: style.outlineStyle };
-    });
-    expect(deleteOutline.style).not.toBe('none');
-    expect(deleteOutline.width).toBeGreaterThanOrEqual(2);
+    // 1) 첫 번째 항목 삭제 (nextLi !== null) -> 포커스가 두 번째 항목 내부 컨트롤로 이동
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#todo-list .todo-item')).toHaveCount(2);
+    await expect(page.getByRole('button', { name: '키보드 일 2 삭제' })).toBeFocused();
 
-    // Enter로 첫 번째 항목 삭제 -> 포커스가 두 번째 항목 내부 컨트롤로 이동
+    // 2) 세 번째(마지막) 항목 삭제 버튼으로 Tab 이동
+    await page.keyboard.press('Tab'); // item 3 checkbox
+    await assertActiveElementVisiblyFocused('세 번째 체크박스 Tab');
+    await page.keyboard.press('Tab'); // item 3 delete button
+    await assertActiveElementVisiblyFocused('세 번째 삭제 버튼 Tab');
+    await expect(page.getByRole('button', { name: '키보드 일 3 삭제' })).toBeFocused();
+
+    // 마지막 항목 삭제 (nextLi === null && prevLi !== null) -> 이전 항목(키보드 일 2)으로 포커스 복귀
     await page.keyboard.press('Enter');
     await expect(page.locator('#todo-list .todo-item')).toHaveCount(1);
-    const focusInSecondItem = await page.evaluate(() => {
-      const remainingLi = document.querySelector('#todo-list .todo-item');
-      return Boolean(remainingLi && remainingLi.contains(document.activeElement));
-    });
-    expect(focusInSecondItem).toBe(true);
+    await expect(page.getByRole('button', { name: '키보드 일 2 삭제' })).toBeFocused();
 
-    // 남은 두 번째 항목도 키보드로 삭제 -> 포커스가 입력 필드로 복귀
+    // 3) 마지막 남은 항목 삭제 (nextLi === null && prevLi === null) -> 입력 필드로 포커스 복귀
     await page.keyboard.press('Enter');
     await expect(page.locator('#todo-list .todo-item')).toHaveCount(0);
     await expect(page.locator('#todo-input')).toBeFocused();
+    expect(errors).toEqual([]);
   });
 
   test('E2E-016: 스크린리더 시맨틱·ARIA·색 대비 및 axe-core WCAG 2.1 AA 스캔 [AC-027~032]', async ({ page }) => {
@@ -619,7 +775,8 @@ test.describe('Browser Todo Web App — E2E-001 ~ E2E-018', () => {
     expect(await del1.evaluate((el) => el.tagName)).toBe('BUTTON');
     expect(await del2.evaluate((el) => el.tagName)).toBe('BUTTON');
 
-    // aria-live polite 및 role=alert 영역 존재 및 동적 알림 확인 (ALW-304)
+    // aria-live polite는 #status-announcer 단일화(#todo-summary 중복 제거: DEF-005), 오류 배너는 role=alert
+    await expect(page.locator('#todo-summary')).not.toHaveAttribute('aria-live', /.+/);
     await expect(page.locator('#status-announcer')).toHaveAttribute('aria-live', 'polite');
     await expect(page.locator('#status-announcer')).toContainText('청소하기');
     await expect(page.locator('#error-banner')).toHaveAttribute('role', 'alert');
@@ -716,13 +873,16 @@ test.describe('Browser Todo Web App — E2E-001 ~ E2E-018', () => {
       await page.getByRole('button', { name: '내보내기 항목 2 삭제' }).click();
       await expect(page.locator('#todo-list .todo-item')).toHaveCount(0);
 
-      // 3. 정상 파일 불러오기
-      await page.locator('#import-file-input').setInputFiles(validFilePath);
+      // 3. 정상 파일 불러오기 — #import-btn 클릭 핸들러(importFileInputEl.click()) 경유 검증
+      const fileChooserPromise = page.waitForEvent('filechooser');
+      await page.locator('#import-btn').click();
+      const fileChooser = await fileChooserPromise;
+      await fileChooser.setFiles(validFilePath);
       await expect(page.locator('#todo-list .todo-item')).toHaveCount(2);
       const restoredItems = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), STORAGE_KEY);
       expect(restoredItems).toEqual(originalItems);
 
-      // 4. 손상/비호환 파일 불러오기 거부 및 기존 목록 보존
+      // 4. hidden 파일 입력 직접 setInputFiles 회귀 및 손상/비호환 파일 거부·기존 목록 보존
       const invalidFilePath = path.join(tmpDir, 'todos-invalid.json');
       await fs.writeFile(invalidFilePath, JSON.stringify({ wrong: true }), 'utf-8');
       await page.locator('#import-file-input').setInputFiles(invalidFilePath);
