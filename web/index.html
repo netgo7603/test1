@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>할 일 목록 — Todo Web</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="app-header__top">
+        <h1 class="app-title">할 일 목록</h1>
+        <p id="todo-summary" class="app-summary" aria-live="polite">전체 0개 · 완료 0개</p>
+      </div>
+      <div class="app-toolbar" role="group" aria-label="데이터 내보내기 및 불러오기">
+        <button type="button" id="export-btn" class="btn btn--secondary">JSON 내보내기</button>
+        <button type="button" id="import-btn" class="btn btn--secondary">JSON 불러오기</button>
+        <input
+          type="file"
+          id="import-file-input"
+          class="sr-only"
+          accept=".json,application/json"
+          aria-label="JSON 파일 선택"
+        />
+      </div>
+    </header>
+
+    <main class="app-main">
+      <div id="notice-banner" class="banner banner--notice" role="status" aria-live="polite" hidden></div>
+      <div id="error-banner" class="banner banner--error" role="alert" hidden></div>
+
+      <section class="todo-composer" aria-labelledby="composer-heading">
+        <h2 id="composer-heading" class="sr-only">새 할 일 추가</h2>
+        <form id="todo-form" class="todo-form" novalidate>
+          <div class="todo-form__field">
+            <label for="todo-input" class="todo-form__label">새 할 일</label>
+            <div class="todo-form__row">
+              <input
+                type="text"
+                id="todo-input"
+                name="todo"
+                class="todo-form__input"
+                placeholder="할 일을 입력하고 Enter 또는 추가를 누르세요"
+                autocomplete="off"
+                aria-describedby="todo-input-hint"
+              />
+              <button type="submit" id="todo-add-btn" class="btn btn--primary">추가</button>
+            </div>
+            <p id="todo-input-hint" class="todo-form__hint">공백만 있는 항목은 추가할 수 없습니다.</p>
+          </div>
+        </form>
+      </section>
+
+      <section class="todo-section" aria-labelledby="list-heading">
+        <h2 id="list-heading" class="sr-only">등록된 할 일</h2>
+        <div id="empty-state" class="empty-state">
+          <p class="empty-state__title">등록된 할 일이 없습니다.</p>
+          <p class="empty-state__desc">위 입력창에 새 할 일을 입력해 시작해 보세요.</p>
+        </div>
+        <ul id="todo-list" class="todo-list" aria-label="할 일 목록"></ul>
+      </section>
+    </main>
+
+    <div id="status-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,413 @@
+/* WCAG 2.1 AA 준수 바닐라 투두 웹 앱 스타일시트 */
+
+:root {
+  --bg-page: #f5f7fa;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f8fafc;
+  --text-primary: #111827;       /* vs #ffffff: 17.7:1 */
+  --text-secondary: #4b5563;     /* vs #ffffff: 7.56:1 (완료 항목 포함 >= 4.5:1) */
+  --text-muted: #525866;         /* vs #ffffff: 7.05:1 */
+  --border-default: #6b7280;     /* vs #ffffff: 4.83:1 (>= 3:1 UI 컴포넌트 대비) */
+  --border-subtle: #cbd5e1;
+  --primary-bg: #1d4ed8;         /* vs #ffffff: 6.70:1 */
+  --primary-bg-hover: #1e40af;   /* vs #ffffff: 8.59:1 */
+  --primary-text: #ffffff;
+  --danger-text: #b91c1c;        /* vs #ffffff: 6.47:1 */
+  --danger-border: #b91c1c;
+  --danger-bg-hover: #fef2f2;
+  --danger-text-hover: #991b1b;  /* vs #fef2f2: 7.51:1 */
+  --notice-bg: #fffbeb;
+  --notice-border: #b45309;      /* vs #fffbeb: 4.78:1 */
+  --notice-text: #78350f;        /* vs #fffbeb: 9.10:1 */
+  --error-bg: #fef2f2;
+  --error-border: #b91c1c;       /* vs #fef2f2: 5.91:1 */
+  --error-text: #991b1b;         /* vs #fef2f2: 7.51:1 */
+  --focus-ring: #1d4ed8;         /* vs #ffffff: 6.70:1 */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --shadow-card: 0 2px 10px rgba(15, 23, 42, 0.08);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo",
+    "Noto Sans KR", Roboto, sans-serif;
+  line-height: 1.5;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 포커스 가시성 (BLK-204: 2px 이상, 대비 3:1 이상) */
+:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.app-shell {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+}
+
+.app-header {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.app-header__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.app-title {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+}
+
+.app-summary {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.app-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.app-main {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  padding: 20px;
+}
+
+/* 배너 */
+.banner {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  margin-bottom: 16px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  border: 1.5px solid transparent;
+  overflow-wrap: anywhere;
+}
+
+.banner[hidden] {
+  display: none;
+}
+
+.banner--notice {
+  background-color: var(--notice-bg);
+  border-color: var(--notice-border);
+  color: var(--notice-text);
+}
+
+.banner--error {
+  background-color: var(--error-bg);
+  border-color: var(--error-border);
+  color: var(--error-text);
+}
+
+/* 입력 폼 */
+.todo-composer {
+  margin-bottom: 20px;
+}
+
+.todo-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.todo-form__label {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.todo-form__row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  width: 100%;
+}
+
+.todo-form__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  font-size: 1rem;
+  font-family: inherit;
+  color: var(--text-primary);
+  background-color: var(--bg-surface);
+  border: 1.5px solid var(--border-default);
+  border-radius: var(--radius-md);
+}
+
+.todo-form__input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.todo-form__hint {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+/* 버튼 공통 (44x44px 터치 타깃) */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 16px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  font-family: inherit;
+  border-radius: var(--radius-md);
+  border: 1.5px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.btn--primary {
+  background-color: var(--primary-bg);
+  color: var(--primary-text);
+  border-color: var(--primary-bg);
+}
+
+.btn--primary:hover {
+  background-color: var(--primary-bg-hover);
+  border-color: var(--primary-bg-hover);
+}
+
+.btn--secondary {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border-color: var(--border-default);
+  font-size: 0.875rem;
+  padding: 8px 12px;
+}
+
+.btn--secondary:hover {
+  background-color: var(--bg-subtle);
+}
+
+/* 빈 상태 */
+.empty-state {
+  padding: 36px 16px;
+  text-align: center;
+  border: 1.5px dashed var(--border-default);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-subtle);
+}
+
+.empty-state[hidden] {
+  display: none;
+}
+
+.empty-state__title {
+  margin: 0 0 6px;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.empty-state__desc {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--text-secondary);
+}
+
+/* 목록 */
+.todo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.todo-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 8px 8px 4px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+  min-width: 0;
+}
+
+.todo-item.is-done {
+  background-color: var(--bg-subtle);
+}
+
+/* 네이티브 체크박스 (44x44px 터치 타깃, 시각 박스는 22x22px) */
+.todo-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.todo-checkbox::before {
+  content: "";
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  border: 2px solid var(--border-default);
+  background-color: var(--bg-surface);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.todo-checkbox:checked::before {
+  background-color: var(--primary-bg);
+  border-color: var(--primary-bg);
+}
+
+.todo-checkbox:checked::after {
+  content: "";
+  position: absolute;
+  width: 6px;
+  height: 11px;
+  border: solid #ffffff;
+  border-width: 0 2.5px 2.5px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+
+.todo-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 8px 4px;
+  cursor: pointer;
+}
+
+.todo-text {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  font-size: 1rem;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.todo-item.is-done .todo-text {
+  text-decoration: line-through;
+  color: var(--text-secondary);
+}
+
+/* 삭제 버튼 (44x44px 터치 타깃) */
+.todo-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-family: inherit;
+  color: var(--danger-text);
+  background-color: var(--bg-surface);
+  border: 1.5px solid var(--danger-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.todo-delete:hover {
+  background-color: var(--danger-bg-hover);
+  color: var(--danger-text-hover);
+}
+
+/* 모바일 360px 대응 (BLK-202) */
+@media (max-width: 480px) {
+  .app-shell {
+    padding: 16px 12px 32px;
+  }
+
+  .app-main {
+    padding: 14px 12px;
+  }
+
+  .app-title {
+    font-size: 1.5rem;
+  }
+
+  .todo-form__row {
+    gap: 6px;
+  }
+
+  .btn--primary {
+    padding: 8px 14px;
+  }
+
+  .todo-item {
+    gap: 4px;
+    padding: 6px 6px 6px 2px;
+  }
+}
