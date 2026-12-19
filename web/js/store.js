@@ -61,13 +61,16 @@ export function isQuotaExceededError(error) {
   );
 }
 
+const ISO_8601_TIMESTAMP_RE =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/;
+
 /**
- * 유효한 ISO-8601 타임스탬프 문자열 검증
+ * 유효한 ISO-8601 타임스탬프 문자열 검증 (정규식 + Date.parse 병행)
  * @param {unknown} value
  * @returns {boolean}
  */
 export function isValidIsoTimestamp(value) {
-  if (typeof value !== 'string' || value.trim().length === 0) {
+  if (typeof value !== 'string' || !ISO_8601_TIMESTAMP_RE.test(value)) {
     return false;
   }
   const parsed = Date.parse(value);
@@ -376,6 +379,7 @@ export function createTodoStore(options = {}) {
 
     if (droppedCount > 0) {
       logger.warn(`[todo-store] Dropped ${droppedCount} corrupted record(s) during load.`);
+      backupCorrupted(raw);
       persist(validItems);
       return {
         items: getItems(),

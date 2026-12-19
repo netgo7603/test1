@@ -186,8 +186,12 @@ function handleAdd() {
 function handleToggle(id, checkboxEl) {
   const result = store.toggleItem(id);
   if (!result.ok) {
-    // 저장 실패(QuotaExceededError 등) 시 체크박스 UI 원복
-    checkboxEl.checked = !checkboxEl.checked;
+    if (result.errorCode === 'NOT_FOUND' || store.getCounts().total !== itemNodeMap.size) {
+      renderAll();
+    } else {
+      // 저장 실패(QuotaExceededError 등) 시 체크박스 UI 원복
+      checkboxEl.checked = !checkboxEl.checked;
+    }
     setError(result.message ?? '상태를 변경하지 못했습니다.');
     return;
   }
@@ -200,16 +204,39 @@ function handleToggle(id, checkboxEl) {
   const item = /** @type {{ id: string, text: string, done: boolean, createdAt: string }} */ (
     result.item
   );
+  const { total } = store.getCounts();
   const li = itemNodeMap.get(id);
-  if (li) {
+  if (total !== itemNodeMap.size || !li) {
+    renderAll();
+  } else {
     li.classList.toggle('is-done', item.done);
     checkboxEl.checked = item.done;
-  } else {
-    renderAll();
+    updateSummaryAndEmptyState();
   }
 
-  updateSummaryAndEmptyState();
   announce(item.done ? `"${item.text}" 완료 처리되었습니다.` : `"${item.text}" 미완료로 변경되었습니다.`);
+}
+
+/**
+ * 삭제 후 포커스 복귀 (다음 항목 -> 이전 항목 -> 입력 필드: AC-026 / E2E-015)
+ * @param {string | null} nextId
+ * @param {string | null} prevId
+ */
+function restoreFocusAfterDelete(nextId, prevId) {
+  const focusTargetLi =
+    (nextId ? itemNodeMap.get(nextId) : null) ??
+    (prevId ? itemNodeMap.get(prevId) : null);
+
+  if (focusTargetLi && focusTargetLi.isConnected) {
+    const nextFocusEl = /** @type {HTMLElement | null} */ (
+      focusTargetLi.querySelector('.todo-delete') ?? focusTargetLi.querySelector('.todo-checkbox')
+    );
+    if (nextFocusEl) {
+      nextFocusEl.focus();
+      return;
+    }
+  }
+  inputEl.focus();
 }
 
 /**
@@ -220,9 +247,17 @@ function handleToggle(id, checkboxEl) {
 function handleDelete(id, li) {
   const nextLi = /** @type {HTMLLIElement | null} */ (li.nextElementSibling);
   const prevLi = /** @type {HTMLLIElement | null} */ (li.previousElementSibling);
+  const nextId = nextLi?.dataset.id ?? null;
+  const prevId = prevLi?.dataset.id ?? null;
 
   const result = store.deleteItem(id);
   if (!result.ok) {
+    if (result.errorCode === 'NOT_FOUND' || store.getCounts().total !== itemNodeMap.size) {
+      renderAll();
+      if (result.errorCode === 'NOT_FOUND') {
+        restoreFocusAfterDelete(nextId, prevId);
+      }
+    }
     setError(result.message ?? '항목을 삭제하지 못했습니다.');
     return;
   }
@@ -232,24 +267,16 @@ function handleDelete(id, li) {
     setNotice(result.message);
   }
 
-  itemNodeMap.delete(id);
-  li.remove();
-  updateSummaryAndEmptyState();
-
-  // 포커스 복귀 (AC-026 / E2E-015)
-  const focusTargetLi = nextLi ?? prevLi;
-  if (focusTargetLi && focusTargetLi.isConnected) {
-    const nextFocusEl = /** @type {HTMLElement | null} */ (
-      focusTargetLi.querySelector('.todo-delete') ?? focusTargetLi.querySelector('.todo-checkbox')
-    );
-    if (nextFocusEl) {
-      nextFocusEl.focus();
-    } else {
-      inputEl.focus();
-    }
+  const { total } = store.getCounts();
+  if (total !== itemNodeMap.size - 1) {
+    renderAll();
   } else {
-    inputEl.focus();
+    itemNodeMap.delete(id);
+    li.remove();
+    updateSummaryAndEmptyState();
   }
+
+  restoreFocusAfterDelete(nextId, prevId);
 
   const deletedText = result.deletedItem?.text ?? '';
   announce(`"${deletedText}" 할 일이 삭제되었습니다.`);
